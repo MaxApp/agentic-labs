@@ -224,3 +224,4 @@ __marimo__/
 
 # custom files
 test*.py
+.vscode/
