@@ -22,15 +22,22 @@ def chat_with_model():
 
     while user_input:
         messages.append({"role": "user", "content": user_input})
-        response = client.chat.completions.create(
+        stream = client.chat.completions.create(
             model=BASE_MODEL, 
             messages=messages,
-            temperature=0.7
+            temperature=0.7,
+            stream=True,
         )
 
-        response = response.choices[0].message.content
-        print(f"assistant: {response}")
-        messages.append({"role":"assistant","content":response})
+        response = ""
+        print("assistant: ", end="", flush=True)
+        for chunk in stream:
+            content = chunk.choices[0].delta.content
+            if content:
+                print(content, end="", flush=True)
+                response += content
+        print()
+        messages.append({"role": "assistant", "content": response})
 
         user_input = input("user: ").strip()
 
