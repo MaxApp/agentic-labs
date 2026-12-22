@@ -1,4 +1,5 @@
 import json
+from collections.abc import Callable
 from datetime import datetime
 
 from dotenv import load_dotenv
@@ -27,15 +28,31 @@ def get_tools() -> list[ChatCompletionToolParam]:
         },
     ]
 
+def get_tools_mapping() -> dict[str, Callable[..., str]]:
+    return {
+        "get_current_time": get_current_time
+    }
 
 def execute_tool(name: str, arguments: str) -> str:
-    parsed_arguments = json.loads(arguments)
+    try:
+        parsed_arguments = json.loads(arguments)
+    except json.JSONDecodeError as error:
+        raise ValueError(f"Arguments for {name} must be valid JSON.") from error
+
     if not isinstance(parsed_arguments, dict):
         raise ValueError(f"Arguments for {name} must be a JSON object.")
 
-    if name == "get_current_time":
-        return get_current_time()
-    raise ValueError(f"Unknown tool requested by model: {name}")
+    tool_mapping = get_tools_mapping()
+    if name not in tool_mapping:
+        raise ValueError(f"Unknown tool requested by model: {name}")
+
+    tool_func = tool_mapping[name]
+    try:
+        result = tool_func(**parsed_arguments)
+    except TypeError as error:
+        raise ValueError(f"Invalid arguments for tool {name}: {error}") from error
+
+    return result
 
 
 def chat_with_model():
