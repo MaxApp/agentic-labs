@@ -15,4 +15,29 @@ The OpenAI-compatible ecosystem also includes important APIs for specialized wor
 - **/v1/audio** provides speech synthesis and transcription capabilities.
 - **/v1/images** supports image generation and image editing workflows.
 
+Based on these APIs, we built several applications to demonstrate how they are used in workflows.
+
+### A Simple Chatbot
+
+[simple_chatbot.py](simple_chatbot.py) demonstrates a terminal chatbot built on `chat.completions.create`. It sends a system prompt and the complete conversation history with each request, enabling the model to retain context across turns. Responses are requested in streaming mode and printed incrementally as they arrive. The loop continues until the user enters blank input.
+
+### Enable Base-Model with Tools
+
+[tool_use.py](tool_use.py) demonstrates function-calling with a base model. The application declares `get_current_time` as an available tool and uses `tool_choice="auto"` to let the model decide whether to call it.
+
+When the model requests the tool, the application:
+
+1. Adds the tool call to the conversation.
+2. Executes `get_current_time` locally.
+3. Sends the result back with a `tool` message.
+4. Calls the model again until it produces a normal text response.
+
+This pattern gives a stateless base model access to local or real-time information while keeping tool execution under application control.
+
+### Enable Base-Model with code execution ability
+
+[code_exec.py](code_exec.py) demonstrates a two-stage workflow for answering math requests. The model first generates a short Python script for the requested calculation. The application writes the script to a temporary file, runs it in a separate Python process with a timeout and character limitation, then sends the stdout or execution error back to the model. The model uses that result to produce the final answer.
+
+Its subprocess is isolated by a temporary working directory and restricted Python environment, but it is explicitly **not** a security sandbox; generated code must not be run with untrusted inputs or beyond a properly isolated execution boundary.
+
 
