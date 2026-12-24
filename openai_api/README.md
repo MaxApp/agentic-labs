@@ -1,4 +1,4 @@
-# OpenAI API usages
+# OpenAI API Examples
 
 The OpenAI API standard has become an important interface in modern AI applications. Many model providers offer OpenAI-compatible APIs, allowing applications to use a relatively consistent request and response format across vendors and simplify switching or combining AI services.
 
@@ -17,11 +17,11 @@ The OpenAI-compatible ecosystem also includes important APIs for specialized wor
 
 Based on these APIs, we built several applications to demonstrate how they are used in workflows.
 
-### A Simple Chatbot
+### Simple Chatbot
 
 [simple_chatbot.py](simple_chatbot.py) demonstrates a terminal chatbot built on `chat.completions.create`. It sends a system prompt and the complete conversation history with each request, enabling the model to retain context across turns. Responses are requested in streaming mode and printed incrementally as they arrive. The loop continues until the user enters blank input.
 
-### Enable Base-Model with Tools
+### Base Model with Tool Calling
 
 [tool_use.py](tool_use.py) demonstrates function-calling with a base model. The application declares `get_current_time` as an available tool and uses `tool_choice="auto"` to let the model decide whether to call it.
 
@@ -34,10 +34,26 @@ When the model requests the tool, the application:
 
 This pattern gives a stateless base model access to local or real-time information while keeping tool execution under application control.
 
-### Enable Base-Model with code execution ability
+### Base Model with Code Execution
 
 [code_exec.py](code_exec.py) demonstrates a two-stage workflow for answering math requests. The model first generates a short Python script for the requested calculation. The application writes the script to a temporary file, runs it in a separate Python process with a timeout and character limitation, then sends the stdout or execution error back to the model. The model uses that result to produce the final answer.
 
 Its subprocess is isolated by a temporary working directory and restricted Python environment, but it is explicitly **not** a security sandbox; generated code must not be run with untrusted inputs or beyond a properly isolated execution boundary.
+
+### Multi-Agent Report Generator
+
+[multi_agents.py](multi_agents.py) demonstrates a team workflow that turns a
+user's tourism request into a researched Markdown report. The team consists of
+four roles:
+
+- **Team manager:** plans and coordinates the workflow.
+- **Websearcher:** gathers current tourism information from the internet.
+- **Copywriter:** turns the research into a Markdown draft.
+- **Reviewer:** checks and polishes the draft into the final report.
+
+To enable internet research, the example configures the third-party `Tavily`
+client and adds search and page-extraction tools that the model can request.
+The application executes those tools and returns their results to the
+websearcher. Each role's output is logged on a separate line.
 
 

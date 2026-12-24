@@ -249,7 +249,7 @@ def websearcher(user_input: str):
             try:
                 print(f"\nExecuting Tool: {name}  args: {arguments}")
                 result = execute_tool(name, arguments)
-                print(f"\Result: {result}")
+                print(f"\nResult: {result}")
             except (ValueError, RuntimeError) as error:
                 result = json.dumps({"error": str(error)})
             messages.append({
