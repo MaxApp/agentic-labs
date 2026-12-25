@@ -34,6 +34,31 @@ When the model requests the tool, the application:
 
 This pattern gives a stateless base model access to local or real-time information while keeping tool execution under application control.
 
+### Human-in-the-Loop Tool Approval
+
+[tool_approval.py](tool_approval.py) exposes a chat workflow over FastAPI. The model can request `get_current_time`, but the server pauses before executing it and returns the pending call for a person to approve or deny.
+
+Set `OPENAI_API_KEY` in the environment (or in a `.env` file in the repository root), then run the server from the repository root:
+
+```powershell
+python -m pip install -r requirements.txt
+python openai_api\tool_approval.py
+```
+
+Send a prompt to `POST /request`:
+
+```json
+{"user_prompt": "What time is it?"}
+```
+
+The response contains a `session_id`. If the model asks to use the time tool, it also contains `status: "approval_required"` and a `pending_tools` list. Approve or deny a pending call by sending its `tool_id` and the same `session_id` to `POST /approve`:
+
+```json
+{"session_id": "<session_id from the response>", "tool_id": 1, "approved": true}
+```
+
+Set `approved` to `false` to deny the call. After approval or denial, the server resumes the model and returns its response, or another pending tool call if requested. Include the returned `session_id` in later `/request` calls to continue that conversation. Sessions are held in memory and are lost when the server stops.
+
 ### Base Model with Code Execution
 
 [code_exec.py](code_exec.py) demonstrates a two-stage workflow for answering math requests. The model first generates a short Python script for the requested calculation. The application writes the script to a temporary file, runs it in a separate Python process with a timeout and character limitation, then sends the stdout or execution error back to the model. The model uses that result to produce the final answer.
