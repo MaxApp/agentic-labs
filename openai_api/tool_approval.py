@@ -2,13 +2,18 @@ import json
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
+from hmac import compare_digest
+from os import getenv
 from typing import Any
 from uuid import uuid4
 
 import uvicorn
+import jwt
+import bcrypt
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from openai import OpenAI
 from openai.types.chat import ChatCompletionMessageParam, ChatCompletionToolParam
 from pydantic import BaseModel
@@ -18,6 +23,19 @@ BASE_URL = "https://openrouter.ai/api/v1"
 BASE_MODEL = "openrouter/free"
 
 load_dotenv()
+
+JWT_SECRET_KEY = getenv("JWT_SECRET_KEY")
+JWT_ALGORITHM = getenv("JWT_ALGORITHM", "HS256")
+JWT_ACCESS_TOKEN_EXPIRE_MINUTES = int(
+    getenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "30")
+)
+AUTH_USERNAME = getenv("AUTH_USERNAME")
+AUTH_PASSWORD = getenv("AUTH_PASSWORD")
+AUTH_PASSWORD_HASH = getenv("AUTH_PASSWORD_HASH")
+
+bearer_scheme = HTTPBearer(auto_error=False)
+revoked_token_ids: set[str] = set()
+revoked_token_ids_lock = threading.Lock()
 
 
 def get_current_time() -> str:
@@ -72,6 +90,17 @@ class ToolApproval(BaseModel):
     approved: bool = True
 
 
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    expires_in: int
+
+
 @dataclass
 class PendingTool:
     call_id: str
@@ -81,6 +110,7 @@ class PendingTool:
 
 @dataclass
 class ChatSession:
+    owner_id: str = ""
     messages: list[ChatCompletionMessageParam] = field(
         default_factory=lambda: [
             {
@@ -101,11 +131,105 @@ sessions: dict[str, ChatSession] = {}
 sessions_lock = threading.Lock()
 
 
-def get_session(session_id: str) -> ChatSession:
+def create_access_token(subject: str) -> tuple[str, int]:
+    if not JWT_SECRET_KEY:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="JWT_SECRET_KEY is not configured.",
+        )
+
+    expires_in = JWT_ACCESS_TOKEN_EXPIRE_MINUTES * 60
+    now = datetime.now(timezone.utc)
+    payload = {
+        "sub": subject,
+        "iat": now,
+        "exp": now + timedelta(seconds=expires_in),
+        "jti": str(uuid4()),
+    }
+    token = jwt.encode(payload, JWT_SECRET_KEY, algorithm=JWT_ALGORITHM)
+    return token, expires_in
+
+
+def verify_password(username: str, password: str) -> bool:
+    if not AUTH_USERNAME or username != AUTH_USERNAME:
+        return False
+
+    if AUTH_PASSWORD_HASH:
+        try:
+            return bcrypt.checkpw(
+                password.encode("utf-8"),
+                AUTH_PASSWORD_HASH.encode("utf-8"),
+            )
+        except (ValueError, TypeError):
+            return False
+
+    return bool(AUTH_PASSWORD) and compare_digest(password, AUTH_PASSWORD)
+
+
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+) -> dict[str, Any]:
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Bearer authentication required.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if not JWT_SECRET_KEY:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="JWT_SECRET_KEY is not configured.",
+        )
+
+    try:
+        payload = jwt.decode(
+            credentials.credentials,
+            JWT_SECRET_KEY,
+            algorithms=[JWT_ALGORITHM],
+        )
+    except jwt.PyJWTError as error:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired access token.",
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from error
+
+    subject = payload.get("sub")
+    token_id = payload.get("jti")
+    if not isinstance(subject, str) or not subject:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid access token claims.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if not isinstance(token_id, str):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid access token claims.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    with revoked_token_ids_lock:
+        if token_id in revoked_token_ids:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Access token has been revoked.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+
+    return payload
+
+
+def get_session(session_id: str, user_id: str | None = None) -> ChatSession:
     with sessions_lock:
         session = sessions.get(session_id)
     if session is None:
         raise HTTPException(status_code=404, detail="Unknown session_id.")
+    if user_id is not None and session.owner_id != user_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The authenticated user does not own this session.",
+        )
     return session
 
 
@@ -170,19 +294,47 @@ def continue_conversation(session: ChatSession) -> dict[str, Any]:
     return {"status": "completed", "response": response}
 
 
+@app.post("/login", response_model=TokenResponse)
+def login(credentials: LoginRequest) -> TokenResponse:
+    if not verify_password(credentials.username, credentials.password):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid username or password.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    access_token, expires_in = create_access_token(credentials.username)
+    return TokenResponse(
+        access_token=access_token,
+        expires_in=expires_in,
+    )
+
+
+@app.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(current_user: dict[str, Any] = Depends(get_current_user)) -> None:
+    token_id = current_user["jti"]
+    with revoked_token_ids_lock:
+        revoked_token_ids.add(token_id)
+    return None
+
+
 @app.post("/request")
-def user_request(request: UserRequest) -> dict[str, Any]:
+def user_request(
+    request: UserRequest,
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
     if not request.user_prompt.strip():
         raise HTTPException(status_code=422, detail="user_prompt must not be empty.")
 
+    user_id = current_user["sub"]
     if request.session_id is None:
         session_id = str(uuid4())
-        session = ChatSession()
+        session = ChatSession(owner_id=user_id)
         with sessions_lock:
             sessions[session_id] = session
     else:
         session_id = request.session_id
-        session = get_session(session_id)
+        session = get_session(session_id, user_id)
 
     with session.lock:
         if session.pending_tools:
@@ -205,8 +357,11 @@ def user_request(request: UserRequest) -> dict[str, Any]:
 
 
 @app.post("/approve")
-def approve_tool_use(approval: ToolApproval) -> dict[str, Any]:
-    session = get_session(approval.session_id)
+def approve_tool_use(
+    approval: ToolApproval,
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> dict[str, Any]:
+    session = get_session(approval.session_id, current_user["sub"])
 
     with session.lock:
         pending_tool = session.pending_tools.get(approval.tool_id)

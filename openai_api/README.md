@@ -45,6 +45,29 @@ python -m pip install -r requirements.txt
 python openai_api\tool_approval.py
 ```
 
+Configure JWT authentication and a login account in the environment:
+
+```powershell
+$env:JWT_SECRET_KEY="<a-long-random-secret>"
+$env:JWT_ACCESS_TOKEN_EXPIRE_MINUTES="30"
+$env:AUTH_USERNAME="demo"
+$env:AUTH_PASSWORD="change-me"
+```
+
+For a hashed password instead of `AUTH_PASSWORD`, set `AUTH_PASSWORD_HASH` to a bcrypt hash.
+
+Log in with `POST /login`:
+
+```json
+{"username": "demo", "password": "change-me"}
+```
+
+The response contains a short-lived bearer access token. Send it to protected endpoints as:
+
+```text
+Authorization: Bearer <access_token>
+```
+
 Send a prompt to `POST /request`:
 
 ```json

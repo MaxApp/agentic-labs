@@ -1,6 +1,7 @@
 annotated-doc==0.0.7
 annotated-types==0.8.0
 anyio==4.16.0
+bcrypt==4.3.0
 certifi==2026.11.20
 charset-normalizer==3.5.3
 click==8.5.1
@@ -16,6 +17,7 @@ openai==3.74.1
 opentelemetry-api==1.46.2
 pydantic==2.14.4
 pydantic_core==2.50.5
+PyJWT==2.10.1
 python-dotenv==1.2.4
 regex==2026.12.23
 requests==2.34.2
