@@ -1,10 +1,10 @@
 import json
+import os
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from hmac import compare_digest
-from os import getenv
 from typing import Any
 from uuid import uuid4
 
@@ -24,14 +24,14 @@ BASE_MODEL = "openrouter/free"
 
 load_dotenv()
 
-JWT_SECRET_KEY = getenv("JWT_SECRET_KEY")
-JWT_ALGORITHM = getenv("JWT_ALGORITHM", "HS256")
+JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "abcde")
+JWT_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
 JWT_ACCESS_TOKEN_EXPIRE_MINUTES = int(
-    getenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "30")
+    os.getenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "30")
 )
-AUTH_USERNAME = getenv("AUTH_USERNAME")
-AUTH_PASSWORD = getenv("AUTH_PASSWORD")
-AUTH_PASSWORD_HASH = getenv("AUTH_PASSWORD_HASH")
+AUTH_USERNAME = os.getenv("AUTH_USERNAME", "Tester")
+AUTH_PASSWORD = os.getenv("AUTH_PASSWORD", "123456")
+AUTH_PASSWORD_HASH = os.getenv("AUTH_PASSWORD_HASH")
 
 bearer_scheme = HTTPBearer(auto_error=False)
 revoked_token_ids: set[str] = set()
@@ -300,7 +300,7 @@ def login(credentials: LoginRequest) -> TokenResponse:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid username or password.",
-            headers={"WWW-Authenticate": "Bearer"},
+            headers={"WWW-Authenticate": "Bearer"}, # standard header
         )
 
     access_token, expires_in = create_access_token(credentials.username)
