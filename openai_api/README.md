@@ -36,15 +36,22 @@ This pattern gives a stateless base model access to local or real-time informati
 
 ### Human-in-the-Loop Tool Approval
 
-[tool_approval_cli.py](tool_approval_cli.py) demonstrates the same approval flow
-directly in a terminal, without starting a web server. Run it with
-`python tool_approval_cli.py` from the `openai_api` directory. When the model
-requests `get_current_time`, the script displays the tool and its arguments and
-waits for your decision. Enter `y` or `yes` to run it; any other input denies
-the call. The result or denial is then sent back to the model, which continues
-the conversation. Enter a blank prompt to quit.
+There are two approval demos:
 
-[tool_approval.py](tool_approval.py) demonstrates a small server-backed AI application, not just a tool-calling example. FastAPI exposes an HTTP interface around an OpenAI-compatible LLM (configured here to use OpenRouter), while the server manages authenticated chat sessions and controls when requested tools are executed. If the model requests `get_current_time`, the server pauses and returns the pending call; a person must approve or deny it before the conversation continues.
+- **Terminal CLI:** runs the approval flow entirely in the terminal.
+- **Server-backed API:** provides an authenticated FastAPI application with session-based approval.
+
+#### Terminal CLI Demo
+
+[tool_approval_cli.py](tool_approval_cli.py) demonstrates the approval flow directly in a terminal, without starting a web server. Run it with `python tool_approval_cli.py` from the `openai_api` directory.
+
+When the model requests `get_current_time`, the script displays the tool and its arguments and waits for your decision. Enter `y` or `yes` to run it; any other input denies the call. The result or denial is then sent back to the model, which continues the conversation. Enter a blank prompt to quit.
+
+#### Server-Backed API Demo
+
+[tool_approval.py](tool_approval.py) demonstrates a small server-backed AI application, not just a tool-calling example. FastAPI exposes an HTTP interface around an OpenAI-compatible LLM (configured here to use OpenRouter), while the server manages authenticated chat sessions and controls when requested tools are executed.
+
+If the model requests `get_current_time`, the server pauses and returns the pending call. A person must approve or deny it before the conversation continues.
 
 Configure the JWT signing secret and login account in the environment before starting the server:
 
