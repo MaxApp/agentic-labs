@@ -17,6 +17,7 @@ def get_current_time() -> str:
 
 
 def get_tools() -> list[ChatCompletionToolParam]:
+    # Advertise only the functions this CLI is allowed to expose to the model.
     return [
         {
             "type": "function",
@@ -30,6 +31,7 @@ def get_tools() -> list[ChatCompletionToolParam]:
 
 
 def execute_tool(name: str, arguments: str) -> str:
+    # Validate model-generated arguments before dispatching to local code.
     try:
         parsed_arguments = json.loads(arguments)
     except json.JSONDecodeError as error:
@@ -52,6 +54,7 @@ def execute_tool(name: str, arguments: str) -> str:
 
 def chat_with_model() -> None:
     client = OpenAI(base_url=BASE_URL)
+    # The message history gives the model context across turns and tool calls.
     messages: list[ChatCompletionMessageParam] = [
         {
             "role": "system",
@@ -64,6 +67,7 @@ def chat_with_model() -> None:
         messages.append({"role": "user", "content": user_input})
 
         while True:
+            # A tool call does not finish the turn; another model request continues it.
             completion = client.chat.completions.create(
                 model=BASE_MODEL,
                 messages=messages,
@@ -79,6 +83,7 @@ def chat_with_model() -> None:
                 messages.append({"role": "assistant", "content": response})
                 break
 
+            # Preserve the model's tool-call request in the conversation history.
             messages.append(
                 {
                     "role": "assistant",
@@ -104,6 +109,7 @@ def chat_with_model() -> None:
                 arguments = call.function.arguments or "{}"
                 print(f"\nTool requested: {call.function.name}")
                 print(f"Arguments: {arguments}")
+                # Human approval is the execution boundary: denied calls never reach execute_tool.
                 approved = input("Approve this tool call? [y/N]: ").strip().lower()
                 if approved in {"y", "yes"}:
                     result = execute_tool(call.function.name, arguments)
@@ -112,6 +118,7 @@ def chat_with_model() -> None:
                     result = "The user denied this tool call."
                     print("Tool call denied.")
 
+                # Report the approval outcome back to the model as a tool message.
                 messages.append(
                     {
                         "role": "tool",
