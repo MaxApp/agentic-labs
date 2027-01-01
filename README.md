@@ -26,3 +26,10 @@ Common agentic workflow design patterns include:
    - **Shared workspace:** Agents publish findings and read shared state. This supports parallel work, but requires clear ownership and safeguards against conflicting updates.
 
 Choose the simplest architecture and autonomy level that fit the task. Evaluate the complete workflow, keep actions observable, validate generated code and agent outputs, define clear stopping conditions, and require human approval for consequential or irreversible operations.
+
+## Projects 
+
+### Agentic programming with Openai API
+
+This first lab introduces agentic programming through direct calls to the OpenAI-compatible API, without relying on agent frameworks such as LangChain or CrewAI. The [openai_api](openai_api) directory demonstrates the underlying workflow primitives: maintaining chat history, requesting tool calls and executing them locally, requiring human approval before actions, running generated Python code, and coordinating roles in a simple multi-agent report generator. Building these patterns from basic API calls makes the model-action loop and application-controlled state explicit.
+
